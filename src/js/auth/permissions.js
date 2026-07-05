@@ -15,3 +15,17 @@ export function isAuthenticated() {
 export function isAdmin() {
   return getCurrentRole() === 'admin';
 }
+
+export function canManageAlojamiento(alojamiento) {
+  const currentUser = getCurrentUser();
+
+  if (!currentUser || !alojamiento) {
+    return false;
+  }
+
+  if (currentUser.rol === 'admin') {
+    return true;
+  }
+
+  return Number(alojamiento.usuario_id) === Number(currentUser.id);
+}
