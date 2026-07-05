@@ -1,5 +1,5 @@
 import { getProfile, updateProfile } from '../api/auth.api.js';
-import { getUser } from '../auth/session.service.js';
+import { clearSession, getUser } from '../auth/session.service.js';
 import { formatApiError } from '../utils/errorMessages.js';
 
 function getDetailsMessage(details) {
@@ -34,6 +34,18 @@ function setMessage(element, text, tone = 'muted') {
   element.textContent = text;
 }
 
+function getRoleLabel(role) {
+  if (role === 'admin') {
+    return 'Administrador';
+  }
+
+  if (role === 'usuario') {
+    return 'Usuario';
+  }
+
+  return 'No disponible';
+}
+
 export function PerfilPage() {
   const user = getUser();
 
@@ -42,6 +54,8 @@ export function PerfilPage() {
       <h1 class="mb-4">Perfil</h1>
       <div class="alert alert-info">
         <strong>Correo:</strong> ${user?.correo ?? 'No disponible'}
+        <br />
+        <strong>Rol:</strong> ${getRoleLabel(user?.rol)}
       </div>
       <form id="perfilForm" class="card card-body shadow-sm">
         <div class="mb-3">
@@ -87,6 +101,7 @@ export function mountPerfilPage({ navigate } = {}) {
       const apiError = formatApiError(error, 'No fue posible cargar el perfil.');
 
       if (apiError.status === 401) {
+        clearSession();
         setMessage(message, 'La sesión expiró. Inicia sesión nuevamente.', 'danger');
         navigate?.('login');
         return;
@@ -116,6 +131,7 @@ export function mountPerfilPage({ navigate } = {}) {
       const apiError = formatApiError(error, 'No fue posible actualizar el perfil.');
 
       if (apiError.status === 401) {
+        clearSession();
         setMessage(message, 'Sesión inválida. Vuelve a iniciar sesión.', 'danger');
         navigate?.('login');
         return;

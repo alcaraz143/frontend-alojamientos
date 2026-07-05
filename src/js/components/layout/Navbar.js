@@ -1,6 +1,14 @@
-import { getUser, hasSession } from '../../auth/session.service.js';
+import { getCurrentUser, isAdmin, isAuthenticated } from '../../auth/permissions.js';
+
+function isAdminView(currentView) {
+  return currentView === 'admin' || currentView === 'admin-usuarios' || currentView === 'admin/usuarios';
+}
 
 function isActive(view, currentView) {
+  if (view === 'admin') {
+    return isAdminView(currentView) ? 'active fw-semibold' : '';
+  }
+
   return currentView === view ? 'active fw-semibold' : '';
 }
 
@@ -45,8 +53,8 @@ function navDropdown(user, currentView) {
 }
 
 export function Navbar(currentView = 'home') {
-  const user = getUser();
-  const loggedIn = hasSession();
+  const user = getCurrentUser();
+  const loggedIn = isAuthenticated();
 
   return `
     <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
@@ -69,6 +77,7 @@ export function Navbar(currentView = 'home') {
             ${
               loggedIn
                 ? `
+                  ${isAdmin() ? navLink('admin', 'Usuarios', currentView) : ''}
                   ${navDropdown(user, currentView)}
                 `
                 : `

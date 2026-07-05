@@ -1,4 +1,4 @@
-import { clearSession, getToken } from '../auth/session.service.js';
+import { getToken } from '../auth/session.service.js';
 import { formatApiError } from '../utils/errorMessages.js';
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -36,8 +36,7 @@ export async function request(path, options = {}) {
     throw formatApiError(
       {
         status: 0,
-        message:
-          cause instanceof Error ? cause.message : 'No fue posible conectar con el servidor.',
+        message: cause instanceof Error ? cause.message : 'No fue posible conectar con el servidor.',
         details: null,
         data: null,
       },
@@ -51,10 +50,6 @@ export async function request(path, options = {}) {
 
   const bodyText = await response.text();
   const data = parseBody(bodyText);
-
-  if (response.status === 401) {
-    clearSession();
-  }
 
   if (!response.ok) {
     throw formatApiError(
@@ -73,4 +68,5 @@ export async function request(path, options = {}) {
     );
   }
 
-  return data; }
+  return data;
+}

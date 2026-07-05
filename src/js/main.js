@@ -3,37 +3,17 @@ import 'bootstrap-icons/font/bootstrap-icons.css';
 import 'bootstrap/dist/js/bootstrap.bundle.min.js';
 import '../css/main.css';
 
-import { clearSession, getUser, hasSession } from './auth/session.service.js';
+import { getCurrentUser, isAdmin, isAuthenticated } from './auth/permissions.js';
+import { clearSession } from './auth/session.service.js';
 import { Navbar } from './components/layout/Navbar.js';
-import { LoginPage, mountLoginPage } from './pages/LoginPage.js';
-import { PerfilPage, mountPerfilPage } from './pages/PerfilPage.js';
-import { RegistroPage, mountRegistroPage } from './pages/RegistroPage.js';
+import { requireAdmin, requireAuth } from './router/guards.js';
+import { getRoute, normalizeRouteView } from './router/routes.js';
 
 const app = document.querySelector('#app');
 let currentView = 'home';
 
-function renderNotFoundPage() {
-  return `
-    <section class="container py-5">
-      <div class="row justify-content-center">
-        <div class="col-12 col-lg-8">
-          <div class="card border-0 shadow-sm">
-            <div class="card-body p-4 p-md-5 text-center">
-              <h1 class="h3 mb-3">Página no encontrada</h1>
-              <p class="text-muted mb-4">
-                La vista solicitada no está disponible en esta SPA.
-              </p>
-              <a class="btn btn-primary" href="#" data-view="home">Ir al inicio</a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  `;
-}
-
-function renderHomePage() {
-  const user = getUser();
+function renderHome() {
+  const user = getCurrentUser();
 
   return `
     <section class="container py-5">
@@ -46,7 +26,7 @@ function renderHomePage() {
           </p>
           <div class="d-flex flex-wrap gap-2">
             ${
-              hasSession()
+              isAuthenticated()
                 ? '<a class="btn btn-primary" href="#" data-view="perfil">Ir a mi perfil</a>'
                 : '<a class="btn btn-primary" href="#" data-view="login">Iniciar sesión</a><a class="btn btn-outline-secondary" href="#" data-view="registro">Crear cuenta</a>'
             }
@@ -60,45 +40,94 @@ function renderHomePage() {
               `
               : ''
           }
+          ${
+            isAdmin()
+              ? `
+                <p class="text-muted mt-2 mb-0">
+                  Tu sesión tiene permisos de administrador.
+                </p>
+              `
+              : ''
+          }
         </div>
       </div>
     </section>
   `;
 }
 
-function normalizeView(view) {
-  const normalized = String(view ?? 'home')
-    .trim()
-    .replace(/^#/, '')
-    .replace(/^\/+|\/+$/g, '');
-
-  return normalized || 'home';
+function renderForbiddenPage() {
+  return `
+    <section class="container py-5">
+      <div class="row justify-content-center">
+        <div class="col-12 col-lg-8">
+          <div class="alert alert-danger shadow-sm border-0" role="alert">
+            <div class="d-flex align-items-start gap-3">
+              <i class="bi bi-shield-exclamation fs-1"></i>
+              <div>
+                <h1 class="h4 mb-2">No tienes permisos para ver esta sección</h1>
+                <p class="mb-3">
+                  Tu sesión sigue activa, pero esta vista requiere permisos de administrador.
+                </p>
+                <a class="btn btn-outline-light" href="#" data-view="home">
+                  Volver
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  `;
 }
 
-const views = {
-  home: {
-    page: renderHomePage,
-  },
-  login: {
-    page: LoginPage,
-    mount: mountLoginPage,
-  },
-  registro: {
-    page: RegistroPage,
-    mount: mountRegistroPage,
-  },
-  perfil: {
-    requiresAuth: true,
-    page: PerfilPage,
-    mount: mountPerfilPage,
-  },
-};
+function renderNotFoundPage() {
+  return `
+    <section class="container py-5">
+      <div class="row justify-content-center">
+        <div class="col-12 col-lg-8">
+          <div class="card border-0 shadow-sm">
+            <div class="card-body p-4 p-md-5 text-center">
+              <h1 class="h3 mb-3">Página no encontrada</h1>
+              <p class="text-muted mb-4">
+                La ruta solicitada no está disponible en esta SPA.
+              </p>
+              <a class="btn btn-primary" href="#" data-view="home">Ir al inicio</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function renderAccessDenied(reason) {
+  if (reason === 'login') {
+    navigate('login');
+    return;
+  }
+
+  currentView = 'forbidden';
+  app.innerHTML = `
+    ${Navbar(currentView)}
+    <main id="page-root">${renderForbiddenPage()}</main>
+  `;
+}
 
 function render(view = currentView) {
-  const normalizedView = normalizeView(view);
-  const selectedView = views[normalizedView];
+  const normalizedView = normalizeRouteView(view);
 
-  if (!selectedView) {
+  if (normalizedView === 'home') {
+    currentView = 'home';
+    app.innerHTML = `
+      ${Navbar(currentView)}
+      <main id="page-root">${renderHome()}</main>
+    `;
+    return;
+  }
+
+  const route = getRoute(normalizedView);
+
+  if (!route) {
     currentView = 'not-found';
     app.innerHTML = `
       ${Navbar(currentView)}
@@ -107,25 +136,30 @@ function render(view = currentView) {
     return;
   }
 
-  if (selectedView.requiresAuth && !hasSession()) {
-    navigate('login');
-    return;
+  if (route.requiresAdmin) {
+    if (!requireAdmin(renderAccessDenied)) {
+      return;
+    }
+  } else if (route.requiresAuth) {
+    if (!requireAuth(renderAccessDenied)) {
+      return;
+    }
   }
 
-  currentView = normalizedView;
+  currentView = route.path;
 
-  const pageHtml = selectedView.page() ?? '';
+  const pageHtml = route.page(route.params) ?? '';
 
   app.innerHTML = `
     ${Navbar(currentView)}
     <main id="page-root">${pageHtml}</main>
   `;
 
-  selectedView.mount?.({ navigate, render, view: currentView });
+  route.mount?.({ navigate, render, params: route.params, view: currentView });
 }
 
 function navigate(view = 'home') {
-  render(normalizeView(view));
+  render(normalizeRouteView(view));
 }
 
 app.addEventListener('click', (event) => {
